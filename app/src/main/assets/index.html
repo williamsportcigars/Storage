@@ -68,7 +68,7 @@
   .btn.big{width:100%;padding:14px;font-size:16px;margin-top:10px}
 
   /* cleanup */
-  #cleanup{overflow-y:auto;padding:4px 14px 30px}
+  #cleanup{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;padding:4px 14px 30px}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
   .card h2{margin:0 0 4px;font-size:13px;font-family:var(--mono);letter-spacing:1.6px;color:var(--dim);font-weight:600}
   .card .lead{font-size:15px;color:var(--text);margin:6px 0 4px;line-height:1.4}
@@ -577,11 +577,11 @@ function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.r
 
 function appSheet(a){
   S.curApp=a;
-  const removable = !a.system || a.updatedSystem;
+  const removable = !a.system;
   const stale = a.last && (Date.now()-a.last)>30*864e5 || !a.last;
   let html='<div class="top"><div class="ic">'+(a.icon?'<img src="'+a.icon+'">':'📱')+'</div><div><h3>'+esc(a.label)+'</h3><div class="bigsz">'+fmt(a.total)+'</div></div></div>';
   html+='<div class="kv"><div><span>App itself</span><b>'+fmt(a.app)+'</b></div><div><span>Data &amp; downloads</span><b>'+fmt(a.data-a.cache)+'</b></div><div><span>Cache (safe to clear)</span><b>'+fmt(a.cache)+'</b></div><div><span>Last opened</span><b>'+ago(a.last)+'</b></div></div>';
-  if(stale && removable && a.total>50e6) html+='<div class="warn">Not opened in over a month. Uninstalling frees about <b>'+fmt(a.total)+'</b>. She can reinstall it free from the Play Store anytime.</div>';
+  if(stale && removable && a.launchable && a.total>50e6) html+='<div class="warn">Not opened in over a month. Uninstalling frees about <b>'+fmt(a.total)+'</b>. She can reinstall it free from the Play Store anytime.</div>';
   html+='<div class="actions">';
   if(a.cache>5e6) html+='<button class="btn go big" onclick="Android.appInfo(S.curApp.pkg)">Clear cache ('+fmt(a.cache)+')</button>';
   if(removable) html+='<button class="btn danger big" onclick="Android.uninstall(S.curApp.pkg)">Uninstall</button>';
@@ -637,7 +637,7 @@ function renderCleanup(){
   const el=$('cleanup'); if(!el) return;
   const st=S.status; let html='';
   // summary
-  const unused = S.apps ? S.apps.filter(a=>(!a.system||a.updatedSystem) && a.total>20e6 && a.installed < Date.now()-30*864e5 && (!a.last || Date.now()-a.last>30*864e5)).sort((x,y)=>y.total-x.total) : null;
+  const unused = S.apps ? S.apps.filter(a=>!a.system && a.launchable && a.total>20e6 && a.installed < Date.now()-30*864e5 && (!a.last || Date.now()-a.last>30*864e5)).sort((x,y)=>y.total-x.total) : null;
   const caches = S.apps ? S.apps.filter(a=>a.cache>50e6).sort((x,y)=>y.cache-x.cache) : null;
   const bigs = S.big;
   const downloads = S.cats ? S.cats.downloads : 0;
