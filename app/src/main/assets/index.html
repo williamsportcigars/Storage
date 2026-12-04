@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Storage Galaxy</title>
+<style>
+  :root{
+    --bg:#05070f; --panel:rgba(14,20,40,.88); --line:rgba(120,170,255,.18);
+    --text:#e8eefc; --dim:#93a1c4; --green:#3df06b; --sun:#ffb23e; --red:#ff5d6c; --cyan:#58d6ff;
+    --violet:#b88cff; --pink:#ff7ac8; --orange:#ffa14a;
+    --mono: ui-monospace, "Roboto Mono", "SF Mono", Menlo, monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Roboto,system-ui,sans-serif;font-size:16px;overflow:hidden}
+  button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+  #app{position:fixed;inset:0;display:flex;flex-direction:column}
+
+  /* header */
+  header{padding:14px 16px 10px;background:linear-gradient(180deg,#0a0f22,rgba(10,15,34,0));z-index:3}
+  .brand{display:flex;align-items:center;justify-content:space-between}
+  .brand h1{margin:0;font-size:19px;letter-spacing:.3px;font-weight:700}
+  .brand h1 span{color:var(--green)}
+  .refresh{font-size:14px;color:var(--dim);padding:6px 10px;border:1px solid var(--line);border-radius:999px}
+  .meter{margin-top:10px}
+  .meter .nums{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 10px;font-family:var(--mono)}
+  .meter .used{font-size:22px;white-space:nowrap;font-weight:700;color:#fff6c8}
+  .meter .free{font-size:14px;color:var(--dim);white-space:nowrap}
+  .meter .free b{color:var(--green)}
+  .meter.low .free b{color:var(--red)}
+  .bar{height:9px;border-radius:9px;background:rgba(255,255,255,.08);margin-top:7px;overflow:hidden;display:flex}
+  .bar i{display:block;height:100%}
+  .alert{margin-top:9px;font-size:14px;color:#ffd0d4;background:rgba(255,93,108,.14);border:1px solid rgba(255,93,108,.35);padding:8px 10px;border-radius:10px;display:none}
+  .meter.low .alert{display:block}
+
+  /* views */
+  main{flex:1;position:relative;overflow:hidden}
+  .view{position:absolute;inset:0;display:none}
+  .view.on{display:block}
+  canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+  .crumbs{position:absolute;top:4px;left:12px;right:12px;z-index:2;font-size:14px;color:var(--dim);white-space:nowrap;overflow-x:auto;font-family:var(--mono)}
+  .crumbs button{color:var(--cyan);padding:4px 2px}
+  .hint{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:13px;color:var(--dim);font-family:var(--mono);pointer-events:none;z-index:2}
+  .listToggle{position:absolute;right:12px;bottom:34px;z-index:2;background:var(--panel);border:1px solid var(--line);padding:9px 14px;border-radius:999px;font-size:14px}
+  .scanning{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--dim);font-family:var(--mono);font-size:14px;z-index:2;pointer-events:none;text-align:center;padding:20px}
+  .spinner{width:44px;height:44px;border-radius:50%;border:3px solid rgba(255,255,255,.1);border-top-color:var(--sun);animation:spin 1s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  /* list panel */
+  .listPanel{position:absolute;left:0;right:0;bottom:0;max-height:62%;background:var(--panel);backdrop-filter:blur(10px);border-top:1px solid var(--line);border-radius:18px 18px 0 0;z-index:4;transform:translateY(105%);transition:transform .25s ease;display:flex;flex-direction:column}
+  .listPanel.on{transform:none}
+  .listPanel .head{display:flex;justify-content:space-between;align-items:center;padding:14px 16px 8px;font-family:var(--mono);font-size:14px;letter-spacing:1.5px;color:var(--dim)}
+  .listPanel .body{overflow-y:auto;padding:0 8px 16px}
+
+  /* rows */
+  .row{display:flex;align-items:center;gap:12px;padding:10px 8px;border-bottom:1px solid rgba(255,255,255,.05)}
+  .row:last-child{border-bottom:0}
+  .row .ic{width:40px;height:40px;border-radius:10px;flex:none;background:#1a2340;display:flex;align-items:center;justify-content:center;font-size:20px;overflow:hidden}
+  .row .ic img{width:100%;height:100%;object-fit:cover}
+  .row .mid{flex:1;min-width:0}
+  .row .nm{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .sub{font-size:13px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:2px}
+  .row .sz{font-family:var(--mono);font-size:14px;color:#fff6c8;flex:none;text-align:right}
+  .btn{padding:9px 14px;border-radius:10px;font-size:14px;font-weight:600;flex:none}
+  .btn.danger{background:rgba(255,93,108,.16);color:#ff9aa4;border:1px solid rgba(255,93,108,.4)}
+  .btn.go{background:rgba(61,240,107,.14);color:var(--green);border:1px solid rgba(61,240,107,.4)}
+  .btn.plain{background:rgba(255,255,255,.06);border:1px solid var(--line)}
+  .btn.big{width:100%;padding:14px;font-size:16px;margin-top:10px}
+
+  /* cleanup */
+  #cleanup{overflow-y:auto;padding:4px 14px 30px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:14px;margin-bottom:14px}
+  .card h2{margin:0 0 4px;font-size:13px;font-family:var(--mono);letter-spacing:1.6px;color:var(--dim);font-weight:600}
+  .card .lead{font-size:15px;color:var(--text);margin:6px 0 4px;line-height:1.4}
+  .card .lead b{color:var(--green)}
+  .card .note{font-size:13px;color:var(--dim);line-height:1.45;margin-top:6px}
+  .legend{margin-top:10px}
+  .legend div{display:flex;align-items:center;gap:10px;font-size:14px;padding:4px 0}
+  .legend i{width:11px;height:11px;border-radius:50%;flex:none}
+  .legend span{flex:1}
+  .legend em{font-style:normal;font-family:var(--mono);color:var(--dim)}
+  .more{width:100%;padding:10px;color:var(--cyan);font-size:14px}
+  .empty{color:var(--dim);font-size:14px;padding:8px 0}
+
+  /* nav */
+  nav{display:flex;background:#080c1c;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+  nav button{flex:1;padding:12px 4px 14px;font-size:14px;color:var(--dim);display:flex;flex-direction:column;align-items:center;gap:3px}
+  nav button .g{font-size:20px;line-height:1}
+  nav button.on{color:var(--green)}
+
+  /* sheet + modal */
+  .scrim{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:8;display:none}
+  .scrim.on{display:block}
+  .sheet{position:fixed;left:0;right:0;bottom:0;z-index:9;background:#0d1430;border-top:1px solid var(--line);border-radius:20px 20px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(105%);transition:transform .22s ease;max-height:85%;overflow-y:auto}
+  .sheet.on{transform:none}
+  .sheet .top{display:flex;gap:14px;align-items:center}
+  .sheet .top .ic{width:56px;height:56px;border-radius:14px;background:#1a2340;display:flex;align-items:center;justify-content:center;font-size:28px;overflow:hidden;flex:none}
+  .sheet .top .ic img{width:100%;height:100%;object-fit:cover}
+  .sheet h3{margin:0;font-size:18px;word-break:break-word}
+  .sheet .bigsz{font-family:var(--mono);font-size:26px;color:#fff6c8;margin-top:4px}
+  .sheet .kv{margin-top:14px;font-size:14px}
+  .sheet .kv div{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid rgba(255,255,255,.06)}
+  .sheet .kv span{color:var(--dim)}
+  .sheet .kv b{font-family:var(--mono);font-weight:500;text-align:right;max-width:65%;word-break:break-all}
+  .sheet .tip{font-size:13px;color:var(--dim);margin-top:12px;line-height:1.45}
+  .sheet .warn{font-size:14px;color:#ffd0d4;background:rgba(255,93,108,.12);border:1px solid rgba(255,93,108,.35);padding:10px;border-radius:10px;margin-top:12px;line-height:1.4}
+  .preview{margin-top:14px;border-radius:12px;overflow:hidden;background:#000;display:none}
+  .preview img{display:block;width:100%;max-height:260px;object-fit:contain}
+  .actions{display:flex;flex-direction:column;gap:8px;margin-top:14px}
+
+  .toast{position:fixed;left:50%;bottom:90px;transform:translateX(-50%) translateY(20px);background:#1c2a1f;border:1px solid rgba(61,240,107,.5);color:#c9ffd6;padding:10px 16px;border-radius:12px;font-size:15px;z-index:20;opacity:0;transition:.25s;pointer-events:none;max-width:90%;text-align:center}
+  .toast.on{opacity:1;transform:translateX(-50%)}
+
+  /* setup */
+  #setup{position:fixed;inset:0;z-index:30;background:radial-gradient(ellipse at 50% 20%,#14204a,#05070f 70%);display:none;flex-direction:column;padding:28px 20px;overflow-y:auto}
+  #setup.on{display:flex}
+  #setup h1{font-size:26px;margin:20px 0 6px}
+  #setup h1 span{color:var(--green)}
+  #setup p{color:var(--dim);line-height:1.5;font-size:15px;margin:0 0 18px}
+  .perm{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+  .perm h4{margin:0 0 6px;font-size:16px;display:flex;justify-content:space-between;align-items:center}
+  .perm .ok{color:var(--green);font-size:14px;font-family:var(--mono)}
+  .perm .need{color:var(--sun);font-size:14px;font-family:var(--mono)}
+  .perm p{font-size:14px;margin:0}
+  .perm ol{margin:8px 0 0;padding-left:20px;color:var(--dim);font-size:14px;line-height:1.5}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div class="brand">
+      <h1>Storage <span>Galaxy</span></h1>
+      <button class="refresh" onclick="rescanAll()">↻ Rescan</button>
+    </div>
+    <div class="meter" id="meter">
+      <div class="nums"><div class="used" id="usedTxt">—</div><div class="free" id="freeTxt">—</div></div>
+      <div class="bar" id="mainBar"><i style="width:0%;background:var(--sun)"></i></div>
+      <div class="alert" id="lowAlert">Storage is almost full. Open <b>Clean up</b> for the quickest wins.</div>
+    </div>
+  </header>
+
+  <main>
+    <section class="view on" id="v-apps">
+      <canvas id="cApps"></canvas>
+      <div class="scanning" id="appsScan"><div class="spinner"></div><div>Measuring apps…</div></div>
+      <button class="listToggle" onclick="openList('apps')">☰ Biggest</button>
+      <div class="hint">Tap a planet to see the app</div>
+    </section>
+
+    <section class="view" id="v-files">
+      <div class="crumbs" id="crumbs"></div>
+      <canvas id="cFiles"></canvas>
+      <div class="scanning" id="filesScan"><div class="spinner"></div><div id="filesScanTxt">Scanning files…</div></div>
+      <button class="listToggle" onclick="openList('files')">☰ Biggest</button>
+      <div class="hint">Tap a folder to fly in · hold for options</div>
+    </section>
+
+    <section class="view" id="v-clean"><div id="cleanup"></div></section>
+
+    <div class="listPanel" id="listPanel">
+      <div class="head"><span id="listTitle">BIGGEST THINGS HERE</span><button onclick="closeList()" style="font-size:20px;padding:0 6px">✕</button></div>
+      <div class="body" id="listBody"></div>
+    </div>
+  </main>
+
+  <nav>
+    <button class="on" data-v="apps" onclick="tab('apps')"><span class="g">🪐</span>Apps</button>
+    <button data-v="files" onclick="tab('files')"><span class="g">✦</span>Files</button>
+    <button data-v="clean" onclick="tab('clean')"><span class="g">🧹</span>Clean up</button>
+  </nav>
+</div>
+
+<div class="scrim" id="scrim" onclick="closeSheet()"></div>
+<div class="sheet" id="sheet"></div>
+<div class="toast" id="toast"></div>
+
+<div id="setup">
+  <h1>Storage <span>Galaxy</span></h1>
+  <p>Two one-time permissions let the app measure every app and file on this phone. Nothing leaves the phone.</p>
+  <div class="perm">
+    <h4>1 · Usage access <span id="pUsage" class="need">NEEDED</span></h4>
+    <p>Sizes of each app, and when each was last opened.</p>
+    <ol><li>Tap the button</li><li>Find <b>Storage Galaxy</b> and turn it on</li><li>Come back</li></ol>
+    <button class="btn go big" onclick="Android.openUsageSettings()">Grant usage access</button>
+  </div>
+  <div class="perm">
+    <h4>2 · All files access <span id="pFiles" class="need">NEEDED</span></h4>
+    <p>Finds big videos, downloads and folders, and lets you delete them.</p>
+    <ol><li>Tap the button</li><li>Turn on <b>Allow access to manage all files</b></li><li>Come back</li></ol>
+    <button class="btn go big" onclick="Android.openFilesSettings()">Grant all files access</button>
+  </div>
+  <button class="btn plain big" id="setupContinue" onclick="finishSetup(true)">Continue</button>
+</div>
+
+<script>
+/* ---------------- helpers ---------------- */
+const $ = id => document.getElementById(id);
+const hasBridge = typeof window.Android !== 'undefined';
+function fmt(b){
+  if(b==null||isNaN(b)) return '—';
+  const a=Math.abs(b);
+  if(a>=1e9) return (b/1e9).toFixed(a>=1e10?1:2)+' GB';
+  if(a>=1e6) return (b/1e6).toFixed(a>=1e8?0:1)+' MB';
+  if(a>=1e3) return Math.round(b/1e3)+' KB';
+  return b+' B';
+}
+function ago(ms){
+  if(!ms) return 'Not in the last year';
+  const d=(Date.now()-ms)/864e5;
+  if(d<1) return 'Today';
+  if(d<2) return 'Yesterday';
+  if(d<30) return Math.floor(d)+' days ago';
+  if(d<365) return Math.floor(d/30)+(Math.floor(d/30)===1?' month ago':' months ago');
+  return 'Over a year ago';
+}
+function dateStr(ms){ if(!ms) return '—'; const d=new Date(ms); return d.toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}); }
+function esc(s){ return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function toast(msg){ const t=$('toast'); t.textContent=msg; t.classList.add('on'); clearTimeout(t._h); t._h=setTimeout(()=>t.classList.remove('on'),2600); }
+function ext(name){ const i=name.lastIndexOf('.'); return i>0?name.slice(i+1).toLowerCase():''; }
+const VID=['mp4','mov','mkv','webm','3gp','avi','m4v'], IMG=['jpg','jpeg','png','webp','heic','heif','gif','dng','raw'],
+      AUD=['mp3','m4a','aac','wav','flac','ogg','opus','amr'], PKG=['apk','apks','xapk','zip','rar','7z','tar','gz'],
+      DOC=['pdf','doc','docx','xls','xlsx','ppt','pptx','txt'];
+function kind(name){ const e=ext(name);
+  if(VID.includes(e)) return 'video'; if(IMG.includes(e)) return 'image'; if(AUD.includes(e)) return 'audio';
+  if(PKG.includes(e)) return 'archive'; if(DOC.includes(e)) return 'doc'; return 'file'; }
+const KIND = {
+  video:{c:'#b88cff',e:'🎬',l:'Video'}, image:{c:'#ff7ac8',e:'🖼️',l:'Photo'}, audio:{c:'#ffa14a',e:'🎵',l:'Audio'},
+  archive:{c:'#ffd84a',e:'📦',l:'Installer / archive'}, doc:{c:'#9fe8ff',e:'📄',l:'Document'}, file:{c:'#3df06b',e:'📄',l:'File'},
+  folder:{c:'#58d6ff',e:'📁',l:'Folder'}, app:{c:'#3df06b',e:'📱',l:'App'}
+};
+function isMediaPath(p){ return /\/(DCIM|Pictures|Movies)(\/|$)/i.test(p); }
+
+/* ---------------- state ---------------- */
+const S = { status:null, apps:null, files:null, cats:null, folder:null, view:'apps', big:null, showAllUnused:false, showAllBig:false };
+
+/* ---------------- status / setup ---------------- */
+function readStatus(){
+  if(!hasBridge){ S.status = MOCK.status(); }
+  else S.status = JSON.parse(Android.status());
+  return S.status;
+}
+function paintMeter(){
+  const st=S.status; if(!st) return;
+  const used=st.total-st.free, pct=used/st.total*100;
+  $('usedTxt').textContent = fmt(used)+' used';
+  $('freeTxt').innerHTML = '<b>'+fmt(st.free)+'</b> free of '+fmt(st.total);
+  $('meter').classList.toggle('low', st.free/st.total < 0.1 || st.free < 3e9);
+  // stacked bar by category if known
+  const bar=$('mainBar'); bar.innerHTML='';
+  const segs=catSegments();
+  if(segs){ segs.forEach(s=>{ const i=document.createElement('i'); i.style.width=(s.v/st.total*100)+'%'; i.style.background=s.c; bar.appendChild(i); }); }
+  else { const i=document.createElement('i'); i.style.width=pct+'%'; i.style.background='var(--sun)'; bar.appendChild(i); }
+}
+function catSegments(){
+  const st=S.status; if(!st) return null;
+  const used=st.total-st.free;
+  const appsTotal = S.apps ? S.apps.reduce((a,x)=>a+x.app+x.data,0) : null;
+  if(appsTotal==null && !S.cats) return null;
+  const out=[];
+  if(appsTotal!=null) out.push({k:'Apps & app data',v:appsTotal,c:'#3df06b'});
+  if(S.cats){
+    out.push({k:'Photos & videos',v:S.cats.media,c:'#ff7ac8'});
+    out.push({k:'Downloads',v:S.cats.downloads,c:'#ffd84a'});
+    out.push({k:'Music & audio',v:S.cats.audio,c:'#ffa14a'});
+    out.push({k:'Other files',v:S.cats.other+S.cats.docs,c:'#58d6ff'});
+  }
+  const known=out.reduce((a,x)=>a+x.v,0);
+  out.push({k:'System & everything else',v:Math.max(0,used-known),c:'#6b7899'});
+  return out;
+}
+function paintSetup(){
+  const st=S.status;
+  $('pUsage').className = st.usage?'ok':'need'; $('pUsage').textContent = st.usage?'✓ ON':'NEEDED';
+  $('pFiles').className = st.files?'ok':'need'; $('pFiles').textContent = st.files?'✓ ON':'NEEDED';
+  $('setupContinue').textContent = (st.usage&&st.files)?'Open my galaxy →':'Continue with what’s allowed';
+}
+let setupDone=false;
+function finishSetup(manual){
+  $('setup').classList.remove('on'); setupDone=true;
+  startScans();
+}
+window.onResumeApp = function(){
+  const before = S.status ? {u:S.status.usage,f:S.status.files} : null;
+  readStatus(); paintMeter();
+  if($('setup').classList.contains('on')){
+    paintSetup();
+    if(S.status.usage && S.status.files) finishSetup();
+  } else if(before && ((!before.u && S.status.usage) || (!before.f && S.status.files))){
+    startScans();
+  }
+};
+
+/* ---------------- scanning ---------------- */
+function startScans(){
+  const st=S.status;
+  if(st.usage){ $('appsScan').style.display='flex'; $('appsScan').innerHTML='<div class="spinner"></div><div>Measuring apps…</div>'; hasBridge?Android.scanApps():MOCK.scanApps(); }
+  else { $('appsScan').style.display='flex'; $('appsScan').innerHTML=needHtml('usage'); $('appsScan').style.pointerEvents='auto'; }
+  if(st.files){ $('filesScan').style.display='flex'; $('filesScanTxt') && ($('filesScanTxt').textContent='Scanning files…'); hasBridge?Android.scanFiles():MOCK.scanFiles(); }
+  else { $('filesScan').style.display='flex'; $('filesScan').innerHTML=needHtml('files'); $('filesScan').style.pointerEvents='auto'; }
+  renderCleanup();
+}
+function needHtml(which){
+  return which==='usage'
+    ? '<div>App sizes need <b>Usage access</b>.</div><button class="btn go" onclick="Android.openUsageSettings()">Turn it on</button>'
+    : '<div>Files need <b>All files access</b>.</div><button class="btn go" onclick="Android.openFilesSettings()">Turn it on</button>';
+}
+function rescanAll(){ readStatus(); paintMeter(); S.apps=null; S.files=null; S.cats=null; S.big=null; startScans(); toast('Rescanning…'); }
+
+window.onScanProgress = n => { const t=$('filesScanTxt'); if(t) t.textContent='Scanning files… '+n.toLocaleString(); };
+window.onError = msg => toast(msg);
+window.onApps = json => {
+  S.apps = JSON.parse(json);
+  $('appsScan').style.display='none';
+  buildAppsGalaxy(); paintMeter(); renderCleanup();
+};
+window.onFiles = json => {
+  const d=JSON.parse(json);
+  S.files=d.root; S.cats=d.categories;
+  $('filesScan').style.display='none';
+  loadFolder(d.root.path, false);
+  S.big = getBig();
+  paintMeter(); renderCleanup();
+};
+function getBig(){ return JSON.parse(hasBridge?Android.bigFiles(60, 10e6):MOCK.bigFiles()); }
+
+/* ---------------- galaxy engine ---------------- */
+class Galaxy{
+  constructor(canvas, opts){
+    this.cv=canvas; this.ctx=canvas.getContext('2d'); this.opts=opts;
+    this.items=[]; this.center={label:'',size:0}; this.t=0; this.zoom=1; this.zoomTarget=1;
+    this.stars=[]; this.imgs={};
+    this.resize(); window.addEventListener('resize',()=>this.resize());
+    this.bindTouch();
+    requestAnimationFrame(this.frame.bind(this));
+  }
+  resize(){
+    const r=this.cv.getBoundingClientRect(), dpr=window.devicePixelRatio||1;
+    if(!r.width) return;
+    this.w=r.width; this.h=r.height; this.dpr=dpr;
+    this.cv.width=r.width*dpr; this.cv.height=r.height*dpr;
+    this.stars=[]; for(let i=0;i<160;i++) this.stars.push({x:Math.random()*this.w,y:Math.random()*this.h,r:Math.random()*1.3+.2,p:Math.random()*6});
+    this.layout();
+  }
+  set(items, center){
+    this.raw=items; this.center=center; this.layout();
+    this.zoom=0.35; this.zoomTarget=1;
+  }
+  layout(){
+    if(!this.raw||!this.w) { this.items=[]; return; }
+    const MAXN=36;
+    let list=this.raw.filter(x=>x.size>0).slice();
+    if(list.length>MAXN){
+      const rest=list.slice(MAXN-1); list=list.slice(0,MAXN-1);
+      const sum=rest.reduce((a,x)=>a+x.size,0);
+      list.push({label:rest.length+' more',size:sum,type:'more',color:'#6b7899',more:rest});
+    }
+    const max=list.length?list[0].size:1;
+    const fit=Math.min(this.w,this.h-40)/2*0.94;
+    const sunR=fit*0.2;
+    // unit radii
+    const pr=list.map(x=>Math.max(0.035, Math.sqrt(x.size/max)*0.13));
+    // rings
+    const placed=[]; let ring=0, ringR=0.2+0.06+pr[0]||0.3, angle=0, ringItems=[];
+    const rings=[];
+    let i=0;
+    let curR=0.2+0.09;
+    while(i<list.length){
+      // ring radius sized by biggest member at start
+      const rad = curR + pr[i];
+      const circ=2*Math.PI*rad;
+      let used=0; const members=[];
+      while(i<list.length && used + pr[i]*2 + 0.025 <= circ){ members.push(i); used+=pr[i]*2+0.025; i++; }
+      if(!members.length){ members.push(i); i++; }
+      const maxr=Math.max(...members.map(k=>pr[k]));
+      rings.push({rad, members, maxr});
+      curR = rad + maxr + 0.06;
+    }
+    const extent = rings.length ? rings[rings.length-1].rad + rings[rings.length-1].maxr : 1;
+    const scale = fit / extent;
+    this.sunR = 0.2*scale;
+    this.items=[];
+    rings.forEach((rg,ri)=>{
+      const n=rg.members.length, off=Math.random()*Math.PI*2;
+      const speed=(ri%2?-1:1)*0.05/Math.sqrt(rg.rad);
+      rg.members.forEach((k,j)=>{
+        const it=list[k];
+        this.items.push(Object.assign({}, it, {
+          orbit: rg.rad*scale, a: off + j/n*Math.PI*2, speed, r: Math.max(9, pr[k]*scale), rank:k
+        }));
+      });
+    });
+    this.orbits=rings.map(r=>r.rad*scale);
+    // preload icons
+    this.items.forEach(it=>{ if(it.icon && !this.imgs[it.icon]){ const im=new Image(); im.src=it.icon; this.imgs[it.icon]=im; } });
+  }
+  pos(it){ const cx=this.w/2, cy=(this.h)/2+6; const a=it.a+this.t*it.speed; return {x:cx+Math.cos(a)*it.orbit*this.zoom, y:cy+Math.sin(a)*it.orbit*this.zoom*0.92}; }
+  frame(ts){
+    requestAnimationFrame(this.frame.bind(this));
+    if(!this.w || this.cv.offsetParent===null) return;
+    this.t = ts/1000;
+    this.zoom += (this.zoomTarget-this.zoom)*0.12;
+    const c=this.ctx, dpr=this.dpr; c.setTransform(dpr,0,0,dpr,0,0);
+    c.clearRect(0,0,this.w,this.h);
+    // nebula
+    const g=c.createRadialGradient(this.w*0.1,this.h*0.3,10,this.w*0.1,this.h*0.3,this.w*0.9);
+    g.addColorStop(0,'rgba(120,60,180,.22)'); g.addColorStop(.5,'rgba(30,60,140,.10)'); g.addColorStop(1,'rgba(0,0,0,0)');
+    c.fillStyle=g; c.fillRect(0,0,this.w,this.h);
+    const g2=c.createRadialGradient(this.w*0.95,this.h*0.85,10,this.w*0.95,this.h*0.85,this.w*0.7);
+    g2.addColorStop(0,'rgba(255,90,120,.13)'); g2.addColorStop(1,'rgba(0,0,0,0)'); c.fillStyle=g2; c.fillRect(0,0,this.w,this.h);
+    // stars
+    for(const s of this.stars){ c.globalAlpha=.35+.35*Math.sin(this.t*1.3+s.p); c.fillStyle='#fff'; c.beginPath(); c.arc(s.x,s.y,s.r,0,7); c.fill(); }
+    c.globalAlpha=1;
+    const cx=this.w/2, cy=this.h/2+6;
+    // orbits
+    c.strokeStyle='rgba(120,170,255,.12)'; c.lineWidth=1;
+    (this.orbits||[]).forEach(o=>{ c.beginPath(); c.ellipse(cx,cy,o*this.zoom,o*this.zoom*0.92,0,0,7); c.stroke(); });
+    // sun
+    const sr=this.sunR*this.zoom||40;
+    const glow=c.createRadialGradient(cx,cy,sr*0.2,cx,cy,sr*2.6);
+    glow.addColorStop(0,'rgba(255,178,62,.55)'); glow.addColorStop(.4,'rgba(255,140,40,.18)'); glow.addColorStop(1,'rgba(255,120,30,0)');
+    c.fillStyle=glow; c.beginPath(); c.arc(cx,cy,sr*2.6,0,7); c.fill();
+    const sg=c.createRadialGradient(cx-sr*.3,cy-sr*.35,sr*.1,cx,cy,sr);
+    sg.addColorStop(0,'#fff7d6'); sg.addColorStop(.35,'#ffc65a'); sg.addColorStop(1,'#ff8a1e');
+    c.fillStyle=sg; c.beginPath(); c.arc(cx,cy,sr,0,7); c.fill();
+    c.fillStyle='#3a2100'; c.textAlign='center'; c.textBaseline='middle';
+    c.font='700 '+Math.max(13,sr*0.3)+'px '+getComputedStyle(document.body).getPropertyValue('--mono');
+    c.fillText(fmt(this.center.size), cx, cy-(this.center.label?sr*0.12:0));
+    if(this.center.label){ c.font='500 '+Math.max(11,sr*0.17)+'px Roboto,sans-serif'; c.fillStyle='#5a3400';
+      let lb=this.center.label; if(lb.length>14) lb=lb.slice(0,13)+'…'; c.fillText(lb, cx, cy+sr*0.28); }
+    // planets
+    const labels=[];
+    for(const it of this.items){
+      const p=this.pos(it), r=it.r*this.zoom;
+      const col=it.color||'#3df06b';
+      const pg=c.createRadialGradient(p.x-r*.35,p.y-r*.4,r*.1,p.x,p.y,r);
+      pg.addColorStop(0,'#ffffff'); pg.addColorStop(.25,col); pg.addColorStop(1,shade(col,-0.55));
+      c.shadowColor=col; c.shadowBlur=r*0.9;
+      c.fillStyle=pg; c.beginPath(); c.arc(p.x,p.y,r,0,7); c.fill();
+      c.shadowBlur=0;
+      const im=it.icon && this.imgs[it.icon];
+      if(im && im.complete && r>=13){
+        c.save(); c.beginPath(); c.arc(p.x,p.y,r*0.62,0,7); c.clip();
+        c.drawImage(im,p.x-r*0.62,p.y-r*0.62,r*1.24,r*1.24); c.restore();
+      }
+      if(it.type==='folder' && r>=12){ c.strokeStyle='rgba(255,255,255,.55)'; c.lineWidth=1.5; c.beginPath(); c.ellipse(p.x,p.y,r*1.45,r*0.45,-0.35,0,7); c.stroke(); }
+      if(this.sel===it){ c.strokeStyle='#fff'; c.lineWidth=2; c.beginPath(); c.arc(p.x,p.y,r+5,0,7); c.stroke(); }
+      if(it.rank<5 && it.type!=='more') labels.push({it,p,r});
+    }
+    // labels
+    c.textAlign='left'; c.textBaseline='alphabetic';
+    const placed=[];
+    for(const L of labels){
+      let name=L.it.label; if(name.length>16) name=name.slice(0,15)+'…';
+      c.font='600 13px Roboto,sans-serif'; const w1=c.measureText(name).width;
+      c.font='500 12px '+getComputedStyle(document.body).getPropertyValue('--mono'); const sz=fmt(L.it.size); const w2=c.measureText(sz).width;
+      const bw=Math.max(w1,w2)+14, bh=36;
+      let bx = L.p.x>=cx ? L.p.x+L.r+4 : L.p.x-L.r-4-bw, by=L.p.y-bh/2;
+      if(bx+bw>this.w-4) bx=L.p.x-L.r-4-bw;
+      if(bx<4) bx=L.p.x+L.r+4;
+      bx=Math.max(4,Math.min(this.w-bw-4,bx)); by=Math.max(22,Math.min(this.h-bh-28,by));
+      const sr2=sr*1.05; if(bx<cx+sr2&&bx+bw>cx-sr2&&by<cy+sr2&&by+bh>cy-sr2){ bx = L.p.x>=cx ? cx+sr2+2 : cx-sr2-2-bw; bx=Math.max(4,Math.min(this.w-bw-4,bx)); }
+      for(let tries=0;tries<8;tries++){ const hit=placed.find(q=>bx<q.x+q.w&&bx+bw>q.x&&by<q.y+q.h&&by+bh>q.y); if(!hit) break; by = (L.p.y>=cy? hit.y+hit.h+3 : hit.y-bh-3); }
+      placed.push({x:bx,y:by,w:bw,h:bh});
+      c.fillStyle='rgba(10,16,36,.82)'; c.strokeStyle='rgba(120,170,255,.35)'; c.lineWidth=1;
+      roundRect(c,bx,by,bw,bh,7); c.fill(); c.stroke();
+      c.fillStyle='#fff'; c.font='600 13px Roboto,sans-serif'; c.fillText(name,bx+7,by+15);
+      c.fillStyle='#fff6c8'; c.font='500 12px '+getComputedStyle(document.body).getPropertyValue('--mono'); c.fillText(sz,bx+7,by+30);
+    }
+  }
+  hit(x,y){
+    let best=null, bd=1e9;
+    for(const it of this.items){ const p=this.pos(it); const d=Math.hypot(p.x-x,p.y-y); if(d<it.r*this.zoom+14 && d<bd){bd=d;best=it;} }
+    if(best) return best;
+    const cx=this.w/2, cy=this.h/2+6;
+    if(Math.hypot(cx-x,cy-y)<this.sunR*this.zoom) return 'sun';
+    return null;
+  }
+  bindTouch(){
+    let down=null, timer=null, long=false;
+    const pt=e=>{ const r=this.cv.getBoundingClientRect(); const t=e.touches?e.touches[0]||e.changedTouches[0]:e; return {x:t.clientX-r.left,y:t.clientY-r.top}; };
+    const start=e=>{ down=pt(e); long=false; clearTimeout(timer);
+      timer=setTimeout(()=>{ long=true; const h=this.hit(down.x,down.y); if(h&&h!=='sun'&&this.opts.onLong){ navigator.vibrate&&navigator.vibrate(20); this.opts.onLong(h);} },550); };
+    const end=e=>{ clearTimeout(timer); if(!down||long){down=null;return;} const p=pt(e);
+      if(Math.hypot(p.x-down.x,p.y-down.y)<14){ const h=this.hit(p.x,p.y); if(h==='sun') this.opts.onSun&&this.opts.onSun(); else if(h) { this.sel=h; this.opts.onTap(h);} }
+      down=null; };
+    const move=e=>{ if(down){ const p=pt(e); if(Math.hypot(p.x-down.x,p.y-down.y)>14) clearTimeout(timer);} };
+    this.cv.addEventListener('touchstart',e=>{start(e)},{passive:true});
+    this.cv.addEventListener('touchmove',move,{passive:true});
+    this.cv.addEventListener('touchend',e=>{e.preventDefault();end(e)});
+    this.cv.addEventListener('mousedown',start); this.cv.addEventListener('mouseup',end);
+  }
+}
+function shade(hex,amt){ let c=hex.replace('#',''); if(c.length===3)c=c.split('').map(x=>x+x).join('');
+  let r=parseInt(c.slice(0,2),16),g=parseInt(c.slice(2,4),16),b=parseInt(c.slice(4,6),16);
+  r=Math.round(r*(1+amt)); g=Math.round(g*(1+amt)); b=Math.round(b*(1+amt));
+  return 'rgb('+[r,g,b].map(v=>Math.max(0,Math.min(255,v))).join(',')+')'; }
+function roundRect(c,x,y,w,h,r){ c.beginPath(); c.moveTo(x+r,y); c.arcTo(x+w,y,x+w,y+h,r); c.arcTo(x+w,y+h,x,y+h,r); c.arcTo(x,y+h,x,y,r); c.arcTo(x,y,x+w,y,r); c.closePath(); }
+
+/* ---------------- apps galaxy ---------------- */
+let GA, GF;
+function appItem(a){ return {label:a.label,size:a.total,type:'app',color:'#3df06b',icon:a.icon,ref:a}; }
+function buildAppsGalaxy(){
+  const items=S.apps.filter(a=>a.total>0).map(appItem);
+  const sum=S.apps.reduce((t,a)=>t+a.total,0);
+  GA.set(items,{label:S.apps.length+' apps',size:sum});
+}
+
+/* ---------------- files galaxy ---------------- */
+function fileItem(n){
+  if(n.dir) return {label:n.name,size:n.size,type:'folder',color:'#58d6ff',ref:n};
+  const k=kind(n.name); return {label:n.name,size:n.size,type:'file',color:KIND[k].c,ref:n};
+}
+function loadFolder(path, animate=true){
+  const f = JSON.parse(hasBridge?Android.folder(path):MOCK.folder(path));
+  if(f.error){ toast('Folder no longer exists'); return; }
+  S.folder=f;
+  GF.set(f.children.map(fileItem), {label:f.isRoot?'Phone storage':f.name, size:f.size});
+  paintCrumbs();
+  if($('listPanel').classList.contains('on') && S.listMode==='files') openList('files');
+}
+function paintCrumbs(){
+  const root=S.files.path, p=S.folder.path;
+  const rel=p.slice(root.length).split('/').filter(Boolean);
+  let html='<button onclick="loadFolder(\''+escJs(root)+'\')">Phone</button>';
+  let acc=root;
+  rel.forEach(seg=>{ acc+='/'+seg; html+=' / <button onclick="loadFolder(\''+escJs(acc)+'\')">'+esc(seg)+'</button>'; });
+  $('crumbs').innerHTML=html;
+}
+function escJs(s){ return String(s).replace(/\\/g,'\\\\').replace(/'/g,"\\'"); }
+function folderUp(){ if(S.folder && !S.folder.isRoot){ loadFolder(S.folder.parent); return true; } return false; }
+
+/* ---------------- tabs / back ---------------- */
+function tab(v){
+  S.view=v; closeList();
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+  document.querySelectorAll('.view').forEach(s=>s.classList.remove('on'));
+  $('v-'+v).classList.add('on');
+  if(v==='apps') GA.resize(); if(v==='files') GF.resize();
+  if(v==='clean') renderCleanup();
+}
+window.handleBack = function(){
+  if($('sheet').classList.contains('on')){ closeSheet(); return true; }
+  if($('listPanel').classList.contains('on')){ closeList(); return true; }
+  if(S.view==='files' && folderUp()) return true;
+  if(S.view!=='apps'){ tab('apps'); return true; }
+  return false;
+};
+
+/* ---------------- list panel ---------------- */
+function openList(mode){
+  S.listMode=mode; const body=$('listBody'); let html='';
+  if(mode==='apps'){
+    if(!S.apps){ toast('Still measuring apps…'); return; }
+    $('listTitle').textContent='BIGGEST APPS';
+    S.apps.slice(0,60).forEach((a,i)=>{ html+=appRow(a,i,'openAppSheetIdx('+i+')'); });
+  } else {
+    if(!S.folder){ toast('Still scanning…'); return; }
+    $('listTitle').textContent='BIGGEST THINGS HERE';
+    S.folder.children.slice(0,80).forEach((n,i)=>{
+      const k=n.dir?'folder':kind(n.name);
+      html+='<div class="row" onclick="listFileTap('+i+')"><div class="ic">'+KIND[k].e+'</div><div class="mid"><div class="nm">'+esc(n.name)+'</div><div class="sub">'+(n.dir?(n.count||0).toLocaleString()+' files':KIND[k].l+' · '+dateStr(n.mtime))+'</div></div><div class="sz">'+fmt(n.size)+'</div></div>';
+    });
+    if(!S.folder.children.length) html='<div class="empty" style="padding:16px">This folder is empty.</div>';
+  }
+  body.innerHTML=html; $('listPanel').classList.add('on');
+}
+function closeList(){ $('listPanel').classList.remove('on'); }
+function listFileTap(i){ const n=S.folder.children[i]; if(n.dir){ loadFolder(n.path); } else fileSheet(n); }
+function appRow(a,i,onclick,right){
+  return '<div class="row" onclick="'+onclick+'"><div class="ic">'+(a.icon?'<img src="'+a.icon+'">':'📱')+'</div><div class="mid"><div class="nm">'+esc(a.label)+'</div><div class="sub">Opened '+ago(a.last).toLowerCase()+'</div></div>'+(right||'<div class="sz">'+fmt(a.total)+'</div>')+'</div>';
+}
+function openAppSheetIdx(i){ appSheet(S.apps[i]); }
+
+/* ---------------- sheets ---------------- */
+function openSheet(html){ $('sheet').innerHTML=html; $('sheet').classList.add('on'); $('scrim').classList.add('on'); }
+function closeSheet(){ $('sheet').classList.remove('on'); $('scrim').classList.remove('on'); if(GA) GA.sel=null; if(GF) GF.sel=null; }
+
+function appSheet(a){
+  S.curApp=a;
+  const removable = !a.system || a.updatedSystem;
+  const stale = a.last && (Date.now()-a.last)>30*864e5 || !a.last;
+  let html='<div class="top"><div class="ic">'+(a.icon?'<img src="'+a.icon+'">':'📱')+'</div><div><h3>'+esc(a.label)+'</h3><div class="bigsz">'+fmt(a.total)+'</div></div></div>';
+  html+='<div class="kv"><div><span>App itself</span><b>'+fmt(a.app)+'</b></div><div><span>Data &amp; downloads</span><b>'+fmt(a.data-a.cache)+'</b></div><div><span>Cache (safe to clear)</span><b>'+fmt(a.cache)+'</b></div><div><span>Last opened</span><b>'+ago(a.last)+'</b></div></div>';
+  if(stale && removable && a.total>50e6) html+='<div class="warn">Not opened in over a month. Uninstalling frees about <b>'+fmt(a.total)+'</b>. She can reinstall it free from the Play Store anytime.</div>';
+  html+='<div class="actions">';
+  if(a.cache>5e6) html+='<button class="btn go big" onclick="Android.appInfo(S.curApp.pkg)">Clear cache ('+fmt(a.cache)+')</button>';
+  if(removable) html+='<button class="btn danger big" onclick="Android.uninstall(S.curApp.pkg)">Uninstall</button>';
+  else html+='<button class="btn plain big" onclick="Android.appInfo(S.curApp.pkg)">Open app settings</button>';
+  if(a.launchable) html+='<button class="btn plain big" onclick="Android.launch(S.curApp.pkg)">Open app</button>';
+  html+='</div>';
+  html+='<div class="tip">'+(a.cache>5e6?'<b>Clear cache:</b> on the next screen tap <b>Storage &amp; cache</b> → <b>Clear cache</b>. It doesn’t delete anything personal. ':'')+(!removable?'This is built into the phone, so it can only be disabled, not uninstalled.':'')+'</div>';
+  openSheet(html);
+}
+
+function fileSheet(n){
+  S.curFile=n;
+  const k=n.dir?'folder':kind(n.name);
+  const media=isMediaPath(n.path) && (k==='image'||k==='video'||n.dir);
+  let html='<div class="top"><div class="ic" id="sheetIc">'+KIND[k].e+'</div><div><h3>'+esc(n.name)+'</h3><div class="bigsz">'+fmt(n.size)+'</div></div></div>';
+  html+='<div class="preview" id="prev"><img id="prevImg"></div>';
+  html+='<div class="kv"><div><span>Type</span><b>'+KIND[k].l+'</b></div>'+(n.dir?'<div><span>Files inside</span><b>'+(n.count||0).toLocaleString()+'</b></div>':'')+'<div><span>Modified</span><b>'+dateStr(n.mtime)+'</b></div><div><span>Where</span><b>'+esc(n.path.replace(S.files?S.files.path:'',''))+'</b></div></div>';
+  if(media) html+='<div class="warn">Photos and videos deleted here are gone from this phone. Make sure it’s backed up in Google Photos first if she wants to keep it.</div>';
+  if(k==='archive' && ext(n.name)==='apk') html+='<div class="tip">This is an app installer file. Once the app is installed, the installer is just taking up space.</div>';
+  html+='<div class="actions">';
+  if(n.dir) html+='<button class="btn go big" onclick="closeSheet();loadFolder(S.curFile.path);tab(\'files\')">Open folder</button>';
+  html+='<button class="btn danger big" onclick="confirmDelete()">Delete'+(n.dir?' folder':'')+' · frees '+fmt(n.size)+'</button>';
+  html+='</div>';
+  openSheet(html);
+  if(!n.dir && (k==='image'||k==='video') && hasBridge){ S.thumbId='t'+Date.now(); Android.thumb(n.path,S.thumbId); }
+}
+window.onThumb = (id,url)=>{
+  if(id===S.thumbId && url && $('prevImg')){ $('prevImg').src=url; $('prev').style.display='block'; return; }
+  const im=document.querySelector('img[data-thumb="'+id+'"]'); if(im && url){ im.src=url; im.style.display='block'; if(im.nextSibling) im.nextSibling.remove(); }
+};
+function confirmDelete(){
+  const n=S.curFile;
+  let html='<h3>Delete '+(n.dir?'this folder and everything in it':'this file')+'?</h3><div class="tip" style="font-size:15px;color:var(--text)">'+esc(n.name)+' · <b>'+fmt(n.size)+'</b></div>';
+  html+='<div class="warn">This can’t be undone. It doesn’t go to a trash bin.</div>';
+  html+='<div class="actions"><button class="btn danger big" onclick="doDelete()">Yes, delete it</button><button class="btn plain big" onclick="closeSheet()">Cancel</button></div>';
+  openSheet(html);
+}
+function doDelete(){
+  const n=S.curFile;
+  const r=JSON.parse(hasBridge?Android.delete(n.path):MOCK.del(n.path));
+  closeSheet();
+  if(!r.ok){ toast('Couldn’t delete: '+(r.error||'permission denied')); return; }
+  toast('Deleted · freed '+fmt(r.freed||n.size));
+  if(r.categories) S.cats=r.categories;
+  readStatus(); paintMeter();
+  S.big=getBig();
+  if(S.folder){ const inHere=S.folder.children.some(c=>c.path===n.path); loadFolder(inHere?S.folder.path:(S.folder.path.startsWith(n.path)?S.files.path:S.folder.path)); }
+  renderCleanup();
+}
+
+/* ---------------- clean up ---------------- */
+function renderCleanup(){
+  const el=$('cleanup'); if(!el) return;
+  const st=S.status; let html='';
+  // summary
+  const unused = S.apps ? S.apps.filter(a=>(!a.system||a.updatedSystem) && a.total>20e6 && a.installed < Date.now()-30*864e5 && (!a.last || Date.now()-a.last>30*864e5)).sort((x,y)=>y.total-x.total) : null;
+  const caches = S.apps ? S.apps.filter(a=>a.cache>50e6).sort((x,y)=>y.cache-x.cache) : null;
+  const bigs = S.big;
+  const downloads = S.cats ? S.cats.downloads : 0;
+  let potential=0; if(unused) potential+=unused.reduce((t,a)=>t+a.total,0); if(caches) potential+=caches.reduce((t,a)=>t+a.cache,0);
+  if(bigs) potential+=bigs.filter(b=>!isMediaPath(b.path)).reduce((t,b)=>t+b.size,0);
+  html+='<div class="card"><h2>QUICK WINS</h2>';
+  if(!S.apps && !S.cats) html+='<div class="lead">Scanning… this takes a few seconds.</div>';
+  else html+='<div class="lead">About <b>'+fmt(potential)+'</b> can likely be freed without touching photos: apps she doesn’t use, app caches, and big leftover files.</div>';
+  html+='<div class="note">Android warns when free space drops low. Aim to keep at least 10% free ('+fmt(st.total*0.1)+').</div></div>';
+
+  // where it goes
+  const segs=catSegments();
+  if(segs){
+    html+='<div class="card"><h2>WHAT’S USING THE SPACE</h2><div class="legend">';
+    segs.sort((a,b)=>b.v-a.v).forEach(s=>{ html+='<div><i style="background:'+s.c+'"></i><span>'+s.k+'</span><em>'+fmt(s.v)+'</em></div>'; });
+    html+='</div></div>';
+  }
+
+  // unused apps
+  html+='<div class="card"><h2>APPS SHE HASN’T OPENED IN 30+ DAYS</h2>';
+  if(!st.usage) html+='<div class="empty">Needs Usage access.</div><button class="btn go big" onclick="Android.openUsageSettings()">Turn on Usage access</button>';
+  else if(!unused) html+='<div class="empty">Measuring apps…</div>';
+  else if(!unused.length) html+='<div class="empty">None. Every big app has been used recently.</div>';
+  else {
+    html+='<div class="note">Uninstalling is safe. Apps reinstall free from the Play Store, and most sign back in.</div>';
+    const show=S.showAllUnused?unused:unused.slice(0,8);
+    show.forEach(a=>{ const i=S.apps.indexOf(a); html+=appRow(a,i,'openAppSheetIdx('+i+')','<div style="text-align:right"><div class="sz">'+fmt(a.total)+'</div><button class="btn danger" style="margin-top:6px;padding:6px 10px" onclick="event.stopPropagation();Android.uninstall(\''+escJs(a.pkg)+'\')">Uninstall</button></div>'); });
+    if(unused.length>8 && !S.showAllUnused) html+='<button class="more" onclick="S.showAllUnused=true;renderCleanup()">Show all '+unused.length+'</button>';
+  }
+  html+='</div>';
+
+  // caches
+  html+='<div class="card"><h2>BIGGEST APP CACHES</h2>';
+  if(caches && caches.length){
+    html+='<div class="note">Cache is temporary data apps rebuild on their own. Tap <b>Clear</b>, then <b>Storage &amp; cache</b> → <b>Clear cache</b>. Don’t tap “Clear storage”; that signs her out.</div>';
+    caches.slice(0,8).forEach(a=>{ const i=S.apps.indexOf(a); html+=appRow(a,i,'openAppSheetIdx('+i+')','<div style="text-align:right"><div class="sz">'+fmt(a.cache)+'</div><button class="btn go" style="margin-top:6px;padding:6px 10px" onclick="event.stopPropagation();Android.appInfo(\''+escJs(a.pkg)+'\')">Clear</button></div>'); });
+  } else html+='<div class="empty">'+(caches?'No big caches right now.':(st.usage?'Measuring…':'Needs Usage access.'))+'</div>';
+  html+='</div>';
+
+  // big files
+  html+='<div class="card"><h2>LARGEST FILES</h2>';
+  if(!st.files) html+='<div class="empty">Needs All files access.</div><button class="btn go big" onclick="Android.openFilesSettings()">Turn on All files access</button>';
+  else if(!bigs) html+='<div class="empty">Scanning files…</div>';
+  else if(!bigs.length) html+='<div class="empty">No files over 10 MB. Nice.</div>';
+  else {
+    const show=S.showAllBig?bigs:bigs.slice(0,12);
+    show.forEach((b,i)=>{ const k=kind(b.name); const id='bt'+i;
+      html+='<div class="row" onclick="bigTap('+i+')"><div class="ic">'+((k==='image'||k==='video')&&hasBridge?'<img data-thumb="'+id+'" style="display:none">':'')+'<span>'+KIND[k].e+'</span></div><div class="mid"><div class="nm">'+esc(b.name)+'</div><div class="sub">'+esc(b.folder)+' · '+dateStr(b.mtime)+'</div></div><div class="sz">'+fmt(b.size)+'</div></div>'; });
+    if(bigs.length>12 && !S.showAllBig) html+='<button class="more" onclick="S.showAllBig=true;renderCleanup()">Show all '+bigs.length+'</button>';
+  }
+  html+='</div>';
+
+  // downloads + photos
+  if(S.cats){
+    html+='<div class="card"><h2>DOWNLOADS FOLDER</h2><div class="lead"><b>'+fmt(downloads)+'</b> in Downloads.</div><div class="note">Old PDFs, installers and saved attachments pile up here. Most can go.</div><button class="btn plain big" onclick="openDownloads()">Browse Downloads</button></div>';
+    html+='<div class="card"><h2>PHOTOS &amp; VIDEOS</h2><div class="lead"><b>'+fmt(S.cats.media)+'</b> of photos and videos on the phone.</div><div class="note">If they’re backed up, Google Photos can remove the phone copies safely: Google Photos → profile picture → <b>Free up space</b>.</div><button class="btn go big" onclick="Android.openPhotos()">Open Google Photos</button></div>';
+  }
+  html+='<div class="card"><h2>ANDROID’S OWN CLEANER</h2><div class="note">Pixel’s built-in cleanup can also empty the trash and remove duplicate junk files.</div><button class="btn plain big" onclick="Android.systemCleanup()">Open Android storage cleanup</button></div>';
+
+  el.innerHTML=html;
+  // request thumbs
+  if(bigs && hasBridge){ (S.showAllBig?bigs:bigs.slice(0,12)).forEach((b,i)=>{ const k=kind(b.name); if(k==='image'||k==='video') Android.thumb(b.path,'bt'+i); }); }
+}
+function bigTap(i){ fileSheet(S.big[i]); }
+function openDownloads(){
+  if(!S.files) return;
+  tab('files'); loadFolder(S.files.path+'/Download');
+}
+
+/* ---------------- boot ---------------- */
+function boot(){
+  GA=new Galaxy($('cApps'),{ onTap:it=>{ if(it.type==='more'){ openList('apps'); return; } appSheet(it.ref); } });
+  GF=new Galaxy($('cFiles'),{
+    onTap:it=>{ if(it.type==='more'){ openList('files'); return; } if(it.type==='folder') loadFolder(it.ref.path); else fileSheet(it.ref); },
+    onLong:it=>{ if(it.type!=='more') fileSheet(it.ref); },
+    onSun:()=>folderUp()
+  });
+  readStatus(); paintMeter();
+  if(!(S.status.usage && S.status.files)){ paintSetup(); $('setup').classList.add('on'); }
+  else finishSetup();
+}
+
+/* ---------------- browser mock (for testing outside Android) ---------------- */
+const MOCK = (()=>{
+  const GB=1e9, MB=1e6, now=Date.now(), day=864e5;
+  const apps=[['CapCut',2.26*GB,40*day,600*MB],['ChatGPT',1.65*GB,1*day,200*MB],['Chrome',1.56*GB,0.2*day,450*MB],['TikTok',3.1*GB,2*day,1.2*GB],['Instagram',1.9*GB,0.1*day,700*MB],['Candy Crush',1.2*GB,95*day,90*MB],['Facebook',1.1*GB,9*day,380*MB],['Spotify',2.4*GB,3*day,140*MB],['Netflix',0.9*GB,200*day,20*MB],['YouTube',0.8*GB,1*day,300*MB],['Duolingo',0.4*GB,60*day,30*MB],['Pinterest',0.35*GB,45*day,120*MB],['Gmail',0.3*GB,0.1*day,60*MB],['Maps',0.5*GB,6*day,150*MB],['WhatsApp',1.4*GB,0.3*day,90*MB]];
+  for(let i=0;i<40;i++) apps.push(['App '+(i+1),Math.random()*200*MB+5*MB,Math.random()*120*day,Math.random()*30*MB]);
+  const A=apps.map((a,i)=>({pkg:'com.mock.'+i,label:a[0],app:a[1]*0.4,data:a[1]*0.6,cache:a[3],total:a[1],last:now-a[2],installed:now-400*day,system:false,updatedSystem:false,launchable:true}));
+  const R='/storage/emulated/0';
+  const tree={name:'0',path:R,dir:true,children:[
+    {name:'DCIM',dir:true,children:[{name:'Camera',dir:true,children:[{name:'VID_20250704_fireworks.mp4',size:2.4*GB},{name:'VID_20251225.mp4',size:1.1*GB},{name:'PXL_001.jpg',size:4*MB}]}]},
+    {name:'Download',dir:true,children:[{name:'old-installer.apk',size:180*MB},{name:'statement.pdf',size:2*MB},{name:'movie.mkv',size:1.4*GB}]},
+    {name:'Pictures',dir:true,children:[{name:'Screenshots',dir:true,children:[{name:'shot.png',size:3*MB}]},{name:'WhatsApp',dir:true,children:[{name:'img.jpg',size:900*MB}]}]},
+    {name:'Movies',dir:true,children:[{name:'CapCut export.mp4',size:640*MB}]},
+    {name:'Music',dir:true,children:[{name:'song.mp3',size:9*MB}]},
+    {name:'Android',dir:true,children:[{name:'media',dir:true,children:[{name:'voice.opus',size:300*MB}]}]}
+  ]};
+  const idx={};
+  (function fill(n,p){ n.path=p; n.mtime=now-Math.random()*300*day; if(n.dir){ idx[p]=n; n.size=0; n.count=0; n.children.forEach(c=>{ fill(c,p+'/'+c.name); c.parentPath=p; n.size+=c.size; n.count+=c.dir?c.count:1; }); } })(tree,R);
+  const strip=n=>({name:n.name,path:n.path,dir:!!n.dir,size:n.size,mtime:n.mtime,count:n.count});
+  let free=1.9*GB;
+  return {
+    status:()=>({usage:true,files:true,total:128*GB,free}),
+    scanApps:()=>setTimeout(()=>window.onApps(JSON.stringify(A)),500),
+    scanFiles:()=>setTimeout(()=>window.onFiles(JSON.stringify({root:strip(tree),categories:{media:5*GB,downloads:1.6*GB,audio:9*MB,docs:0,other:0.3*GB,total:7*GB}})),900),
+    folder:p=>{ const n=idx[p]; if(!n) return '{"error":1}'; return JSON.stringify(Object.assign(strip(n),{children:n.children.slice().sort((a,b)=>b.size-a.size).map(strip),isRoot:p===R,parent:n.parentPath||''})); },
+    bigFiles:()=>{ const out=[]; (function w(n){ n.children.forEach(c=>{ if(c.dir) w(c); else if(c.size>=10*MB) out.push(Object.assign(strip(c),{folder:n.path.replace(R,'')})); }); })(tree); return JSON.stringify(out.sort((a,b)=>b.size-a.size)); },
+    del:p=>{ free+=1e8; return JSON.stringify({ok:true,freed:1e8}); }
+  };
+})();
+if(!hasBridge){ window.Android = new Proxy({}, {get:(t,k)=>(...a)=>{ console.log('Android.'+String(k),a); return '{}'; }}); }
+
+boot();
+</script>
+</body>
+</html>
